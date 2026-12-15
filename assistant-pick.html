@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Give files to your assistant | MAICREST Assistant</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/assistant-favicon-32.png">
+<link rel="apple-touch-icon" href="assets/assistant-apple-touch-180.png">
+<style>
+ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6fa;color:#14213d;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}
+ .card{background:#fff;max-width:440px;width:92%;padding:32px 28px;border-radius:18px;box-shadow:0 6px 30px rgba(20,33,61,.12);text-align:center}
+ img.logo{width:88px;height:88px;border-radius:22%}
+ h1{font-size:1.35rem;margin:16px 0 6px}
+ p{color:#4a5568;line-height:1.5;font-size:.95rem}
+ button{background:#14213d;color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:1rem;font-weight:600;cursor:pointer;width:100%;margin-top:10px}
+ button.secondary{background:#fff;color:#14213d;border:2px solid #14213d}
+ button:disabled{opacity:.5;cursor:default}
+ #out{margin-top:18px;text-align:left;font-size:.9rem}
+ #out li{margin:4px 0}
+ .ok{color:#2f855a;font-weight:600} .err{color:#c53030}
+ small a{color:#4a5568}
+</style>
+</head>
+<body>
+<div class="card">
+ <img class="logo" src="assets/assistant-icon-512.png" alt="MAICREST Assistant">
+ <h1>Give files to your assistant</h1>
+ <p>Pick the Google Drive files or folders you want MAICREST Assistant to work on. It can only see what you pick here, nothing else in your Drive.</p>
+ <button id="files" disabled>Pick files</button>
+ <button id="folders" class="secondary" disabled>Pick a folder</button>
+ <div id="out"></div>
+ <p><small>Signed in with Google &bull; <a href="assistant-privacy.html">Privacy</a> &bull; Remove access anytime at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com</a></small></p>
+</div>
+<script>
+const CLIENT_ID="1028789834467-ikolopmga60v2uecjcjgc75lqe4kfkvo.apps.googleusercontent.com";
+const API_KEY="AIzaSyAmZIROBqq7IkkgO41Sg88B3tB6zz_leOI";
+const APP_ID="1028789834467";
+const SCOPE="https://www.googleapis.com/auth/drive.file";
+let token=null, tokenClient=null, pickerReady=false, gisReady=false;
+const out=document.getElementById('out');
+function ready(){ if(pickerReady&&gisReady){document.getElementById('files').disabled=false;document.getElementById('folders').disabled=false;} }
+function gapiLoaded(){ gapi.load('picker',()=>{pickerReady=true;ready();}); }
+function gisLoaded(){
+  const hint=new URLSearchParams(location.search).get('account')||'';
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,login_hint:hint,callback:''});
+  gisReady=true; ready();
+}
+function withToken(fn){
+  if(token){fn();return;}
+  tokenClient.callback=(r)=>{ if(r.error){out.innerHTML='<p class="err">Sign-in failed: '+r.error+'</p>';return;} token=r.access_token; fn(); };
+  tokenClient.requestAccessToken({prompt:''});
+}
+function openPicker(folders){
+  withToken(()=>{
+    let view;
+    if(folders){
+      view=new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
+    } else {
+      view=new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
+    }
+    const b=new google.picker.PickerBuilder()
+      .setAppId(APP_ID).setOAuthToken(token).setDeveloperKey(API_KEY)
+      .addView(view).setTitle(folders?'Pick a folder for your assistant':'Pick files for your assistant')
+      .setCallback(picked);
+    if(!folders) b.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);
+    b.build().setVisible(true);
+  });
+}
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function picked(d){
+  if(d.action!==google.picker.Action.PICKED) return;
+  out.innerHTML='<p class="ok">Done. Your assistant can now work on:</p><ul>'+d.docs.map(x=>'<li>'+esc(x.name)+(x.mimeType==='application/vnd.google-apps.folder'?' (folder)':'')+'</li>').join('')+'</ul><p>You can close this page and tell your assistant in chat.</p>';
+}
+document.getElementById('files').onclick=()=>openPicker(false);
+document.getElementById('folders').onclick=()=>openPicker(true);
+</script>
+<script async defer src="https://apis.google.com/js/api.js" onload="gapiLoaded()"></script>
+<script async defer src="https://accounts.google.com/gsi/client" onload="gisLoaded()"></script>
+</body>
+</html>
